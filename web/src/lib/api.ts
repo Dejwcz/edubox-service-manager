@@ -30,3 +30,21 @@ export async function getProfiles(): Promise<Profile[]> {
   const data = await res.json();
   return data.profiles ?? [];
 }
+
+export async function createProfile(profile: Profile): Promise<void> {
+  const res = await fetch('/api/profiles', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(profile)
+  });
+  if (!res.ok) {
+    throw new Error('Failed to create profile');
+  }
+}
+
+export async function deleteProfile(id: string): Promise<void> {
+  const res = await fetch(`/api/profiles/${id}`, { method: 'DELETE' });
+  if (!res.ok) {
+    throw new Error('Failed to delete profile');
+  }
+}
