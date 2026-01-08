@@ -1,15 +1,20 @@
 package main
 
 import (
+    "bytes"
     "flag"
+    "io/fs"
     "log"
     "net/http"
     "strconv"
+    "strings"
+    "time"
 
     "edubox-service-manager/internal/api"
     "edubox-service-manager/internal/config"
     dockermgr "edubox-service-manager/internal/docker"
     "edubox-service-manager/internal/models"
+    webui "edubox-service-manager/web"
     "github.com/go-chi/chi/v5"
 )
 
@@ -50,9 +55,37 @@ func newRouter(cfg *models.Config, docker *dockermgr.Manager) *chi.Mux {
         _, _ = w.Write([]byte("ok"))
     })
 
+    staticFS, err := fs.Sub(webui.FS, "build")
+    if err == nil {
+        router.NotFound(spaHandler(staticFS))
+        router.Handle("/*", spaHandler(staticFS))
+    }
+
     return router
 }
 
 func itoa(value int) string {
     return strconv.Itoa(value)
+}
+
+func spaHandler(static fs.FS) http.HandlerFunc {
+    return func(w http.ResponseWriter, r *http.Request) {
+        path := strings.TrimPrefix(r.URL.Path, "/")
+        if path == "" {
+            path = "index.html"
+        }
+
+        data, err := fs.ReadFile(static, path)
+        if err != nil {
+            indexData, indexErr := fs.ReadFile(static, "index.html")
+            if indexErr != nil {
+                http.NotFound(w, r)
+                return
+            }
+            http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(indexData))
+            return
+        }
+
+        http.ServeContent(w, r, path, time.Time{}, bytes.NewReader(data))
+    }
 }

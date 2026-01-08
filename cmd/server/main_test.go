@@ -21,3 +21,15 @@ func TestServerHealth(t *testing.T) {
     router.ServeHTTP(res, req)
     require.Equal(t, http.StatusOK, res.Code)
 }
+
+func TestServerStatic(t *testing.T) {
+    cfg := &models.Config{}
+    dm := dockermgr.NewDockerManager(nil)
+    router := newRouter(cfg, dm)
+
+    req := httptest.NewRequest(http.MethodGet, "/", nil)
+    res := httptest.NewRecorder()
+
+    router.ServeHTTP(res, req)
+    require.Equal(t, http.StatusOK, res.Code)
+}
