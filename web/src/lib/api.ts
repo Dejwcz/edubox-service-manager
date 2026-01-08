@@ -13,6 +13,11 @@ export type Profile = {
   startOrder?: string[];
 };
 
+export type InfraStatus = {
+  id: string;
+  state: string;
+};
+
 export async function getServices(): Promise<Service[]> {
   const res = await fetch('/api/services');
   if (!res.ok) {
@@ -47,4 +52,13 @@ export async function deleteProfile(id: string): Promise<void> {
   if (!res.ok) {
     throw new Error('Failed to delete profile');
   }
+}
+
+export async function getInfrastructure(): Promise<InfraStatus[]> {
+  const res = await fetch('/api/infrastructure');
+  if (!res.ok) {
+    throw new Error('Failed to load infrastructure');
+  }
+  const data = await res.json();
+  return data.infrastructure ?? [];
 }
