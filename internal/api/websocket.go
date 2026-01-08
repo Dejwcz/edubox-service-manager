@@ -1,8 +1,17 @@
 package api
 
-import "sync"
+import (
+    "encoding/json"
+    "sync"
+
+    "edubox-service-manager/internal/logging"
+    "edubox-service-manager/internal/models"
+    "github.com/gorilla/websocket"
+)
 
 type Client struct {
+    hub  *Hub
+    conn *websocket.Conn
     send chan []byte
 }
 
@@ -74,4 +83,44 @@ func (h *Hub) UnsubscribeLogs(serviceID string, client *Client) {
             delete(h.logSubs, serviceID)
         }
     }
+}
+
+func (h *Hub) BroadcastStatus(serviceID string, status models.ServiceStatus) {
+    payload := map[string]interface{}{
+        "id":            serviceID,
+        "state":         status.State,
+        "health":        status.Health,
+        "pid":           status.PID,
+        "uptimeSeconds": status.UptimeSeconds,
+    }
+    h.broadcast <- encodeEvent("service:status", payload)
+}
+
+func (h *Hub) SendLog(entry logging.LogEntry) {
+    payload := map[string]interface{}{
+        "serviceId": entry.ServiceID,
+        "timestamp": entry.Timestamp,
+        "level":     "stdout",
+        "message":   entry.Message,
+    }
+    data := encodeEvent("service:log", payload)
+    h.mu.Lock()
+    subs := h.logSubs[entry.ServiceID]
+    for client := range subs {
+        select {
+        case client.send <- data:
+        default:
+            close(client.send)
+            delete(subs, client)
+        }
+    }
+    h.mu.Unlock()
+}
+
+func encodeEvent(eventType string, payload interface{}) []byte {
+    data, _ := json.Marshal(map[string]interface{}{
+        "type":    eventType,
+        "payload": payload,
+    })
+    return data
 }

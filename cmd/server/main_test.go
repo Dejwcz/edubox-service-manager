@@ -13,7 +13,7 @@ import (
 func TestServerHealth(t *testing.T) {
     cfg := &models.Config{}
     dm := dockermgr.NewDockerManager(nil)
-    router := newRouter(cfg, dm)
+    router := newRouter(cfg, dm, nil, nil, nil)
 
     req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
     res := httptest.NewRecorder()
@@ -25,7 +25,7 @@ func TestServerHealth(t *testing.T) {
 func TestServerStatic(t *testing.T) {
     cfg := &models.Config{}
     dm := dockermgr.NewDockerManager(nil)
-    router := newRouter(cfg, dm)
+    router := newRouter(cfg, dm, nil, nil, nil)
 
     req := httptest.NewRequest(http.MethodGet, "/", nil)
     res := httptest.NewRecorder()

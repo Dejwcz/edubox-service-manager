@@ -39,6 +39,8 @@ type ProcessManager struct {
     logs      *logging.RingBuffer
     restarts  map[string]int
     manual    map[string]bool
+    logHook   func(logging.LogEntry)
+    statusHook func(string, ServiceState, int, int64)
 }
 
 func NewProcessManager(basePath string, logs *logging.RingBuffer) *ProcessManager {
@@ -49,6 +51,11 @@ func NewProcessManager(basePath string, logs *logging.RingBuffer) *ProcessManage
         restarts:  make(map[string]int),
         manual:    make(map[string]bool),
     }
+}
+
+func (pm *ProcessManager) SetHooks(logHook func(logging.LogEntry), statusHook func(string, ServiceState, int, int64)) {
+    pm.logHook = logHook
+    pm.statusHook = statusHook
 }
 
 func (pm *ProcessManager) Start(service models.Service) error {
@@ -90,6 +97,14 @@ func (pm *ProcessManager) Start(service models.Service) error {
     pm.processes[service.ID] = mp
     pm.mu.Unlock()
 
+    if pm.statusHook != nil {
+        pid := 0
+        if mp.Cmd != nil && mp.Cmd.Process != nil {
+            pid = mp.Cmd.Process.Pid
+        }
+        pm.statusHook(service.ID, mp.State, pid, 0)
+    }
+
     go pm.captureLogs(service.ID, stdout)
     go pm.captureLogs(service.ID, stderr)
 
@@ -114,6 +129,10 @@ func (pm *ProcessManager) Start(service models.Service) error {
             pm.mu.Lock()
             delete(pm.manual, service.ID)
             pm.mu.Unlock()
+        }
+
+        if pm.statusHook != nil {
+            pm.statusHook(service.ID, StateStopped, 0, 0)
         }
     }()
 
@@ -152,6 +171,10 @@ func (pm *ProcessManager) Stop(id string, graceSeconds int) error {
     delete(pm.processes, id)
     delete(pm.manual, id)
     pm.mu.Unlock()
+
+    if pm.statusHook != nil {
+        pm.statusHook(id, StateStopped, 0, 0)
+    }
 
     return nil
 }
@@ -251,6 +274,14 @@ func (pm *ProcessManager) resolveWorkingDir(service models.Service) string {
 func (pm *ProcessManager) captureLogs(serviceID string, reader interface{ Read([]byte) (int, error) }) {
     scanner := bufio.NewScanner(reader)
     for scanner.Scan() {
-        pm.logs.Add(serviceID, scanner.Text(), time.Now())
+        entry := logging.LogEntry{
+            ServiceID: serviceID,
+            Timestamp: time.Now(),
+            Message:   scanner.Text(),
+        }
+        pm.logs.Add(serviceID, entry.Message, entry.Timestamp)
+        if pm.logHook != nil {
+            pm.logHook(entry)
+        }
     }
 }
