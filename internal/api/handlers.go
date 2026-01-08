@@ -120,6 +120,64 @@ func (s *Server) handleGetInfrastructure(w http.ResponseWriter, r *http.Request)
     writeJSON(w, http.StatusOK, payload)
 }
 
+func (s *Server) handleInfrastructureStartAll(w http.ResponseWriter, r *http.Request) {
+    if s.docker == nil {
+        writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "docker manager not configured"})
+        return
+    }
+    if err := s.docker.StartAll(); err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+        return
+    }
+    w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) handleInfrastructureStopAll(w http.ResponseWriter, r *http.Request) {
+    if s.docker == nil {
+        writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "docker manager not configured"})
+        return
+    }
+    if err := s.docker.StopAll(); err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+        return
+    }
+    w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) handleInfrastructureStart(w http.ResponseWriter, r *http.Request) {
+    if s.docker == nil {
+        writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "docker manager not configured"})
+        return
+    }
+    id := chi.URLParam(r, "id")
+    if id == "" {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id required"})
+        return
+    }
+    if err := s.docker.StartService(id); err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+        return
+    }
+    w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) handleInfrastructureStop(w http.ResponseWriter, r *http.Request) {
+    if s.docker == nil {
+        writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "docker manager not configured"})
+        return
+    }
+    id := chi.URLParam(r, "id")
+    if id == "" {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id required"})
+        return
+    }
+    if err := s.docker.StopService(id); err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+        return
+    }
+    w.WriteHeader(http.StatusAccepted)
+}
+
 func (s *Server) handleServiceStart(w http.ResponseWriter, r *http.Request) {
     svc, ok := s.services[chi.URLParam(r, "id")]
     if !ok {
@@ -197,6 +255,86 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
     s.mu.Unlock()
 
     writeJSON(w, http.StatusCreated, profile)
+}
+
+func (s *Server) handleProfileStart(w http.ResponseWriter, r *http.Request) {
+    id := chi.URLParam(r, "id")
+    if id == "" {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id required"})
+        return
+    }
+    if s.process == nil {
+        writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "process manager not configured"})
+        return
+    }
+
+    s.mu.Lock()
+    profile, ok := s.profiles[id]
+    s.mu.Unlock()
+    if !ok {
+        writeJSON(w, http.StatusNotFound, map[string]string{"error": "profile not found"})
+        return
+    }
+
+    order := append([]string{}, profile.StartOrder...)
+    if len(order) == 0 {
+        order = append(order, profile.Services...)
+    } else {
+        remaining := make(map[string]bool)
+        for _, svcID := range profile.Services {
+            remaining[svcID] = true
+        }
+        for _, svcID := range order {
+            delete(remaining, svcID)
+        }
+        for svcID := range remaining {
+            order = append(order, svcID)
+        }
+    }
+
+    for _, svcID := range order {
+        svc, exists := s.services[svcID]
+        if !exists {
+            continue
+        }
+        if err := s.process.Start(svc); err != nil {
+            writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+            return
+        }
+    }
+
+    w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) handleProfileStop(w http.ResponseWriter, r *http.Request) {
+    id := chi.URLParam(r, "id")
+    if id == "" {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id required"})
+        return
+    }
+    if s.process == nil {
+        writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "process manager not configured"})
+        return
+    }
+
+    s.mu.Lock()
+    profile, ok := s.profiles[id]
+    s.mu.Unlock()
+    if !ok {
+        writeJSON(w, http.StatusNotFound, map[string]string{"error": "profile not found"})
+        return
+    }
+
+    grace := s.cfg.Settings.ShutdownGraceSeconds
+    if grace == 0 {
+        grace = 10
+    }
+
+    for _, svcID := range profile.Services {
+        _ = s.process.Stop(svcID, grace)
+    }
+
+    w.WriteHeader(http.StatusAccepted)
 }
 
 func (s *Server) handleDeleteProfile(w http.ResponseWriter, r *http.Request) {

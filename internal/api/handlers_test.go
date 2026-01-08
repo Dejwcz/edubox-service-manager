@@ -144,3 +144,42 @@ func TestServiceStartStop(t *testing.T) {
     router.ServeHTTP(stopRes, stopReq)
     require.Equal(t, http.StatusAccepted, stopRes.Code)
 }
+
+func TestProfileStartStop(t *testing.T) {
+    cfg := &models.Config{
+        Services: []models.Service{{ID: "svc", Command: "sleep 1", WorkingDir: "/tmp"}},
+        Profiles: []models.Profile{{ID: "core", Name: "Core", Services: []string{"svc"}}},
+    }
+    pm := process.NewProcessManager("/tmp", logging.NewRingBuffer(10, time.Minute))
+    srv := NewServer(cfg, nil)
+    srv.AttachProcessManager(pm)
+    router := NewRouter(srv)
+
+    startReq := httptest.NewRequest(http.MethodPost, "/api/profiles/core/start", nil)
+    startRes := httptest.NewRecorder()
+    router.ServeHTTP(startRes, startReq)
+    require.Equal(t, http.StatusAccepted, startRes.Code)
+
+    stopReq := httptest.NewRequest(http.MethodPost, "/api/profiles/core/stop", nil)
+    stopRes := httptest.NewRecorder()
+    router.ServeHTTP(stopRes, stopReq)
+    require.Equal(t, http.StatusAccepted, stopRes.Code)
+}
+
+func TestInfrastructureStartStop(t *testing.T) {
+    services := []models.InfraService{{ID: "rabbitmq"}}
+    dm := dockermgr.NewDockerManager(services)
+    cfg := &models.Config{}
+    srv := NewServer(cfg, dm)
+    router := NewRouter(srv)
+
+    startReq := httptest.NewRequest(http.MethodPost, "/api/infrastructure/start", nil)
+    startRes := httptest.NewRecorder()
+    router.ServeHTTP(startRes, startReq)
+    require.Equal(t, http.StatusAccepted, startRes.Code)
+
+    stopReq := httptest.NewRequest(http.MethodPost, "/api/infrastructure/stop", nil)
+    stopRes := httptest.NewRecorder()
+    router.ServeHTTP(stopRes, stopReq)
+    require.Equal(t, http.StatusAccepted, stopRes.Code)
+}

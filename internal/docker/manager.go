@@ -15,8 +15,8 @@ const (
 )
 
 type ServiceStatus struct {
-    ID    string
-    State ServiceState
+    ID    string       `json:"id"`
+    State ServiceState `json:"state"`
 }
 
 type Manager struct {
