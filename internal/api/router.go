@@ -1,3 +1,15 @@
 package api
 
-func NewRouter() {}
+import "github.com/go-chi/chi/v5"
+
+func NewRouter(srv *Server) *chi.Mux {
+    r := chi.NewRouter()
+
+    r.Get("/api/services", srv.handleGetServices)
+
+    r.Get("/api/profiles", srv.handleGetProfiles)
+    r.Post("/api/profiles", srv.handleCreateProfile)
+    r.Delete("/api/profiles/{id}", srv.handleDeleteProfile)
+
+    return r
+}
