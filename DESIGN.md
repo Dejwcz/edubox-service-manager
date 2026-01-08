@@ -12,7 +12,7 @@ Desktopový nástroj pro správu mikroservisní architektury EduBox. Umožňuje 
 ├─────────────────────────────────────────────────────────────┤
 │  ┌─────────────────┐         ┌─────────────────────────┐   │
 │  │  Svelte Frontend │◄──────►│  Go Backend (API)       │   │
-│  │  localhost:5173  │  WS    │  localhost:5000         │   │
+│  │  localhost:5188  │  WS    │  localhost:5088         │   │
 │  └─────────────────┘         └───────────┬─────────────┘   │
 │                                          │                  │
 │                    ┌─────────────────────┼──────────────┐  │
@@ -73,6 +73,7 @@ interface Service {
   healthEndpoint?: string;       // "/health" nebo custom
   group: string;                 // "backend" | "gateway" | "frontend" | "infrastructure"
   tags?: string[];               // pro filtrování
+  autoRestart?: boolean;         // po pádu automaticky znovu spustit
 }
 ```
 
@@ -99,6 +100,7 @@ interface Profile {
   name: string;                  // "Core", "Full", "Backend Only"
   description?: string;
   services: string[];            // seznam service IDs
+  startOrder?: string[];         // explicitní pořadí startu (v rámci profilu)
   autoStart?: boolean;           // spustit při startu manageru
 }
 ```
@@ -123,9 +125,13 @@ interface LogEntry {
 
 settings:
   basePath: /home/dejw/repos/edubox/MTA.LMS
+  apiPort: 5088
+  uiDevPort: 5188
   healthCheckInterval: 5000      # ms
   healthCheckTimeout: 2000       # ms
   logBufferSize: 1000            # řádků na službu
+  logTtlSeconds: 3600            # max stáří logů v bufferu
+  shutdownGraceSeconds: 10       # SIGTERM wait před SIGKILL
 
 infrastructure:
   composePath: etc/docker/docker-compose.infrastructure.yml
@@ -223,6 +229,7 @@ services:
     projectPath: apps/auth-server/MTA.LMS.AuthServer/MTA.LMS.AuthServer.csproj
     port: 44353
     healthEndpoint: /health
+    autoRestart: true
 
   # === Backend Services ===
   - id: identity
@@ -232,6 +239,7 @@ services:
     projectPath: services/identity/MTA.LMS.IdentityService/MTA.LMS.IdentityService.csproj
     port: 44351
     healthEndpoint: /health
+    autoRestart: true
 
   - id: administration
     name: Administration Service
@@ -420,6 +428,11 @@ profiles:
       - identity
       - administration
       - saas
+    startOrder:
+      - identity
+      - administration
+      - saas
+      - auth-server
 
   - id: core
     name: Core
@@ -433,6 +446,12 @@ profiles:
       - edubox
       - file-manager
       - admin-web
+    startOrder:
+      - identity
+      - administration
+      - saas
+      - auth-server
+      - admin-gateway
 
   - id: full-backend
     name: Full Backend
@@ -494,6 +513,14 @@ profiles:
       - ai-agents
       - admin-web
       - public-web
+    startOrder:
+      - identity
+      - administration
+      - saas
+      - auth-server
+      - admin-gateway
+      - public-gateway
+      - ue-gateway
 ```
 
 ---
@@ -541,7 +568,7 @@ DELETE /api/profiles/:id                # Smazat profil (jen custom)
 GET    /api/health                      # Health check samotného manageru
 GET    /api/config                      # Aktuální konfigurace
 POST   /api/config/reload               # Znovu načíst services.yaml
-POST   /api/shutdown                    # Zastavit všechny služby a ukončit manager
+POST   /api/shutdown                    # Graceful shutdown: SIGTERM -> wait -> SIGKILL
 ```
 
 ---
@@ -772,11 +799,12 @@ type ManagedProcess struct {
     Cmd       *exec.Cmd
     State     ServiceState
     StartedAt time.Time
-    Logs      *RingBuffer  // circular buffer pro logy
+    Logs      *RingBuffer  // circular buffer pro logy (s TTL)
 }
 
 func (pm *ProcessManager) Start(id string) error
 func (pm *ProcessManager) Stop(id string) error
+func (pm *ProcessManager) StopAll(graceSeconds int) error
 func (pm *ProcessManager) GetStatus(id string) ServiceStatus
 func (pm *ProcessManager) StreamLogs(id string, ch chan<- LogEntry)
 ```
@@ -861,7 +889,7 @@ go build -o service-manager cmd/server/main.go
 ### Makefile targets
 
 ```makefile
-dev:        # Spustí backend i frontend v dev módu
+dev:        # Spustí backend i frontend v dev módu (5088 + 5188)
 build:      # Vytvoří produkční binárku
 install:    # Nainstaluje do systému
 clean:      # Vyčistí build artifacts
