@@ -230,7 +230,12 @@ func (pm *ProcessManager) buildCommand(service models.Service) (*exec.Cmd, error
         switch service.Type {
         case "dotnet":
             if service.ProjectPath != "" {
-                command = "dotnet run --project " + service.ProjectPath
+                // Make project path absolute
+                projectPath := service.ProjectPath
+                if !filepath.IsAbs(projectPath) {
+                    projectPath = filepath.Join(pm.basePath, projectPath)
+                }
+                command = "dotnet run --project " + projectPath
             }
         case "node":
             command = "yarn dev"
