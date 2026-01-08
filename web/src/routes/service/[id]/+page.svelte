@@ -7,6 +7,7 @@
   let service = null;
   let error = '';
   let logs = [];
+  let levelFilter = 'all';
   let paused = false;
   let socket;
   let logContainer;
@@ -78,6 +79,11 @@
       error = err?.message ?? 'Failed to restart';
     }
   };
+
+  const visibleLogs = () =>
+    levelFilter === 'all'
+      ? logs
+      : logs.filter((entry) => entry.level === levelFilter);
 </script>
 
 <svelte:head>
@@ -111,12 +117,18 @@
   <section class="log-controls">
     <button on:click={() => (paused = !paused)}>{paused ? 'Resume' : 'Pause'}</button>
     <button on:click={() => (logs = [])}>Clear</button>
+    <select bind:value={levelFilter}>
+      <option value="all">All</option>
+      <option value="stdout">Stdout</option>
+      <option value="stderr">Stderr</option>
+      <option value="system">System</option>
+    </select>
   </section>
 
   <section class="logs">
     <h2>Logs</h2>
     <div class="log-container" bind:this={logContainer}>
-      {#each logs as entry}
+      {#each visibleLogs() as entry}
         <div class="log-line">
           <span class="log-time">{new Date(entry.timestamp).toLocaleTimeString()}</span>
           <span class="log-level">{entry.level}</span>

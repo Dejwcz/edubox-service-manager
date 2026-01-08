@@ -84,6 +84,20 @@ export async function deleteProfile(id: string): Promise<void> {
   }
 }
 
+export async function startProfile(id: string): Promise<void> {
+  const res = await fetch(`/api/profiles/${id}/start`, { method: 'POST' });
+  if (!res.ok) {
+    throw new Error('Failed to start profile');
+  }
+}
+
+export async function stopProfile(id: string): Promise<void> {
+  const res = await fetch(`/api/profiles/${id}/stop`, { method: 'POST' });
+  if (!res.ok) {
+    throw new Error('Failed to stop profile');
+  }
+}
+
 export async function getInfrastructure(): Promise<InfraStatus[]> {
   const res = await fetch('/api/infrastructure');
   if (!res.ok) {
@@ -91,6 +105,34 @@ export async function getInfrastructure(): Promise<InfraStatus[]> {
   }
   const data = await res.json();
   return data.infrastructure ?? [];
+}
+
+export async function startInfrastructure(): Promise<void> {
+  const res = await fetch('/api/infrastructure/start', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error('Failed to start infrastructure');
+  }
+}
+
+export async function stopInfrastructure(): Promise<void> {
+  const res = await fetch('/api/infrastructure/stop', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error('Failed to stop infrastructure');
+  }
+}
+
+export async function startInfrastructureService(id: string): Promise<void> {
+  const res = await fetch(`/api/infrastructure/${id}/start`, { method: 'POST' });
+  if (!res.ok) {
+    throw new Error('Failed to start infrastructure service');
+  }
+}
+
+export async function stopInfrastructureService(id: string): Promise<void> {
+  const res = await fetch(`/api/infrastructure/${id}/stop`, { method: 'POST' });
+  if (!res.ok) {
+    throw new Error('Failed to stop infrastructure service');
+  }
 }
 
 export function openSocket(onEvent: (event: WsEvent) => void): WebSocket {

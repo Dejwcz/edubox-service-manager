@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import { getProfiles, createProfile, deleteProfile } from '$lib/api';
+  import { createProfile, deleteProfile, getProfiles, startProfile, stopProfile } from '$lib/api';
 
   let profiles = [];
   let error = '';
@@ -44,6 +44,24 @@
       error = err?.message ?? 'Failed to delete profile';
     }
   };
+
+  const start = async (id) => {
+    error = '';
+    try {
+      await startProfile(id);
+    } catch (err) {
+      error = err?.message ?? 'Failed to start profile';
+    }
+  };
+
+  const stop = async (id) => {
+    error = '';
+    try {
+      await stopProfile(id);
+    } catch (err) {
+      error = err?.message ?? 'Failed to stop profile';
+    }
+  };
 </script>
 
 <svelte:head>
@@ -51,6 +69,12 @@
 </svelte:head>
 
 <main>
+  <nav class="tabs">
+    <a href="/">Dashboard</a>
+    <a class="active" href="/profiles">Profiles</a>
+    <a href="/infrastructure">Infrastructure</a>
+  </nav>
+
   <header>
     <h1>Profiles</h1>
     <p>Manage service presets.</p>
@@ -89,7 +113,11 @@
               <strong>{profile.name}</strong> ({profile.id})
               <div class="meta">{profile.services.join(', ')}</div>
             </div>
-            <button on:click={() => remove(profile.id)}>Delete</button>
+            <div class="actions">
+              <button on:click={() => start(profile.id)}>Start</button>
+              <button on:click={() => stop(profile.id)}>Stop</button>
+              <button on:click={() => remove(profile.id)}>Delete</button>
+            </div>
           </li>
         {/each}
       </ul>
@@ -101,6 +129,22 @@
   main {
     padding: 2rem;
     font-family: "IBM Plex Sans", system-ui, sans-serif;
+  }
+
+  nav.tabs {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  nav.tabs a {
+    text-decoration: none;
+    color: #333;
+    padding-bottom: 0.25rem;
+  }
+
+  nav.tabs a.active {
+    border-bottom: 2px solid #222;
   }
 
   header {
@@ -135,7 +179,6 @@
     padding: 0.35rem 0.75rem;
     border-radius: 999px;
     cursor: pointer;
-    width: fit-content;
   }
 
   ul {
@@ -153,6 +196,11 @@
     border-radius: 10px;
     padding: 0.75rem 1rem;
     background: #fff;
+  }
+
+  .actions {
+    display: flex;
+    gap: 0.5rem;
   }
 
   .meta {

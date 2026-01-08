@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import { getProfiles, getServices, openSocket, startService, stopService } from '$lib/api';
+  import { getProfiles, getServices, openSocket, startProfile, startService, stopService } from '$lib/api';
 
   let services = [];
   let profiles = [];
@@ -53,6 +53,16 @@
       error = err?.message ?? 'Failed to stop';
     }
   };
+
+  const startSelectedProfile = async () => {
+    if (!selectedProfile) return;
+    error = '';
+    try {
+      await startProfile(selectedProfile);
+    } catch (err) {
+      error = err?.message ?? 'Failed to start profile';
+    }
+  };
 </script>
 
 <svelte:head>
@@ -78,7 +88,7 @@
           <option value={profile.id}>{profile.name}</option>
         {/each}
       </select>
-      <button disabled={!selectedProfile}>Start Profile</button>
+      <button disabled={!selectedProfile} on:click={startSelectedProfile}>Start Profile</button>
     </div>
   </header>
 
