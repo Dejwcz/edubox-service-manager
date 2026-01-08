@@ -162,6 +162,28 @@ func (pm *ProcessManager) RestartCount(id string) int {
     return pm.restarts[id]
 }
 
+func (pm *ProcessManager) Status(id string) (ServiceState, int, int64, bool) {
+    pm.mu.Lock()
+    defer pm.mu.Unlock()
+
+    mp, ok := pm.processes[id]
+    if !ok {
+        return StateStopped, 0, 0, false
+    }
+
+    pid := 0
+    if mp.Cmd != nil && mp.Cmd.Process != nil {
+        pid = mp.Cmd.Process.Pid
+    }
+
+    uptime := int64(0)
+    if !mp.StartedAt.IsZero() {
+        uptime = int64(time.Since(mp.StartedAt).Seconds())
+    }
+
+    return mp.State, pid, uptime, true
+}
+
 func (pm *ProcessManager) StopAll(graceSeconds int) error {
     pm.mu.Lock()
     ids := make([]string, 0, len(pm.processes))

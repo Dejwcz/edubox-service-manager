@@ -54,3 +54,10 @@ type Config struct {
     Services []Service `yaml:"services" json:"services"`
     Profiles []Profile `yaml:"profiles" json:"profiles"`
 }
+
+type ServiceStatus struct {
+    State         string `json:"state"`
+    Health        string `json:"health"`
+    PID           int    `json:"pid"`
+    UptimeSeconds int64  `json:"uptimeSeconds"`
+}

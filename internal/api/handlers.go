@@ -6,7 +6,9 @@ import (
     "sync"
 
     dockermgr "edubox-service-manager/internal/docker"
+    "edubox-service-manager/internal/health"
     "edubox-service-manager/internal/models"
+    "edubox-service-manager/internal/process"
     "github.com/go-chi/chi/v5"
 )
 
@@ -15,6 +17,8 @@ type Server struct {
     cfg      *models.Config
     profiles map[string]models.Profile
     docker   *dockermgr.Manager
+    process  *process.ProcessManager
+    health   *health.Checker
 }
 
 func NewServer(cfg *models.Config, docker *dockermgr.Manager) *Server {
@@ -30,9 +34,57 @@ func NewServer(cfg *models.Config, docker *dockermgr.Manager) *Server {
     }
 }
 
+func (s *Server) AttachProcessManager(pm *process.ProcessManager) {
+    s.process = pm
+}
+
+func (s *Server) AttachHealthChecker(hc *health.Checker) {
+    s.health = hc
+}
+
 func (s *Server) handleGetServices(w http.ResponseWriter, r *http.Request) {
-    payload := map[string][]models.Service{
-        "services": s.cfg.Services,
+    services := make([]map[string]interface{}, 0, len(s.cfg.Services))
+    for _, svc := range s.cfg.Services {
+        state := "stopped"
+        pid := 0
+        uptime := int64(0)
+        if s.process != nil {
+            if sState, sPid, sUptime, ok := s.process.Status(svc.ID); ok {
+                state = string(sState)
+                pid = sPid
+                uptime = sUptime
+            }
+        }
+
+        healthStatus := "unknown"
+        if s.health != nil {
+            healthStatus = string(s.health.CheckNow(svc))
+        }
+
+        services = append(services, map[string]interface{}{
+            "id":             svc.ID,
+            "name":           svc.Name,
+            "type":           svc.Type,
+            "group":          svc.Group,
+            "projectPath":    svc.ProjectPath,
+            "command":        svc.Command,
+            "workingDir":     svc.WorkingDir,
+            "containerName":  svc.ContainerName,
+            "composePath":    svc.ComposePath,
+            "composeService": svc.ComposeService,
+            "port":           svc.Port,
+            "healthEndpoint": svc.HealthEndpoint,
+            "tags":           svc.Tags,
+            "autoRestart":    svc.AutoRestart,
+            "state":          state,
+            "health":         healthStatus,
+            "pid":            pid,
+            "uptimeSeconds":  uptime,
+        })
+    }
+
+    payload := map[string]interface{}{
+        "services": services,
     }
     writeJSON(w, http.StatusOK, payload)
 }
