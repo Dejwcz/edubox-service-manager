@@ -1,0 +1,374 @@
+# EduBox Service Manager Configuration
+# Cesta k EduBox projektu se nastaví v basePath
+
+settings:
+  basePath: /home/dejw/repos/edubox/MTA.LMS
+  healthCheckInterval: 5000      # ms
+  healthCheckTimeout: 2000       # ms
+  logBufferSize: 1000            # řádků na službu
+
+infrastructure:
+  composePath: etc/docker/docker-compose.infrastructure.yml
+  services:
+    - id: elasticsearch
+      name: Elasticsearch
+      containerName: lms-elasticsearch
+      port: 9200
+      healthEndpoint: /_cluster/health
+
+    - id: rabbitmq
+      name: RabbitMQ
+      containerName: lms-rabbitmq
+      port: 15672
+      healthEndpoint: /api/health/checks/alarms
+
+    - id: dragonfly
+      name: Dragonfly (Redis)
+      containerName: lms-dragonfly
+      port: 6379
+
+    - id: minio-files
+      name: MinIO Files
+      containerName: lms-minio-files
+      port: 9001
+      healthEndpoint: /minio/health/live
+
+    - id: minio-versions
+      name: MinIO Versions
+      containerName: lms-minio-versions
+      port: 9003
+      healthEndpoint: /minio/health/live
+
+    - id: kibana
+      name: Kibana
+      containerName: lms-kibana
+      port: 5601
+      healthEndpoint: /api/status
+
+    - id: grafana
+      name: Grafana
+      containerName: lms-grafana
+      port: 3001
+      healthEndpoint: /api/health
+
+    - id: prometheus
+      name: Prometheus
+      containerName: lms-prometheus
+      port: 9090
+      healthEndpoint: /-/healthy
+
+    - id: mailhog
+      name: MailHog
+      containerName: lms-mailhog
+      port: 8025
+
+    - id: imgproxy
+      name: ImgProxy
+      containerName: lms-imgproxy
+      port: 9088
+      healthEndpoint: /health
+
+services:
+  # === Gateways ===
+  - id: admin-gateway
+    name: Admin Gateway
+    type: dotnet
+    group: gateway
+    projectPath: gateways/web/MTA.LMS.AdminGateway/MTA.LMS.AdminGateway.csproj
+    port: 44388
+    healthEndpoint: /health
+
+  - id: public-gateway
+    name: Public Gateway
+    type: dotnet
+    group: gateway
+    projectPath: gateways/web/MTA.LMS.PublicGateway/MTA.LMS.PublicGateway.csproj
+    port: 44389
+    healthEndpoint: /health
+
+  - id: ue-gateway
+    name: UE Gateway
+    type: dotnet
+    group: gateway
+    projectPath: gateways/MTA.LMS.UEGateway/MTA.LMS.UEGateway.csproj
+    port: 44400
+    healthEndpoint: /health
+
+  # === Auth ===
+  - id: auth-server
+    name: Auth Server
+    type: dotnet
+    group: auth
+    projectPath: apps/auth-server/MTA.LMS.AuthServer/MTA.LMS.AuthServer.csproj
+    port: 44353
+    healthEndpoint: /health
+
+  # === Backend Services ===
+  - id: identity
+    name: Identity Service
+    type: dotnet
+    group: backend
+    projectPath: services/identity/MTA.LMS.IdentityService/MTA.LMS.IdentityService.csproj
+    port: 44351
+    healthEndpoint: /health
+
+  - id: administration
+    name: Administration Service
+    type: dotnet
+    group: backend
+    projectPath: services/administration/MTA.LMS.AdministrationService/MTA.LMS.AdministrationService.csproj
+    port: 44323
+    healthEndpoint: /health
+
+  - id: saas
+    name: SaaS Service
+    type: dotnet
+    group: backend
+    projectPath: services/saas/MTA.LMS.SaaSService/MTA.LMS.SaaSService.csproj
+    port: 44390
+    healthEndpoint: /health
+
+  - id: edubox
+    name: EduBox Service
+    type: dotnet
+    group: backend
+    projectPath: services/edubox/MTA.LMS.EduBoxService/MTA.LMS.EduBoxService.csproj
+    port: 44338
+    healthEndpoint: /health
+
+  - id: file-manager
+    name: FileManager Service
+    type: dotnet
+    group: backend
+    projectPath: services/filemanager/MTA.LMS.FileManagerService/MTA.LMS.FileManagerService.csproj
+    port: 44380
+    healthEndpoint: /health
+
+  - id: cms
+    name: CMS Service
+    type: dotnet
+    group: backend
+    projectPath: services/cms/MTA.LMS.CmsService/MTA.LMS.CmsService.csproj
+    port: 44392
+    healthEndpoint: /health
+
+  - id: crm
+    name: CRM Service
+    type: dotnet
+    group: backend
+    projectPath: services/crm/MTA.LMS.CrmService/MTA.LMS.CrmService.csproj
+    port: 44360
+    healthEndpoint: /health
+
+  - id: audit-logging
+    name: Audit Logging Service
+    type: dotnet
+    group: backend
+    projectPath: services/audit-logging/MTA.LMS.AuditLoggingService/MTA.LMS.AuditLoggingService.csproj
+    port: 44379
+    healthEndpoint: /health
+
+  - id: gdpr
+    name: GDPR Service
+    type: dotnet
+    group: backend
+    projectPath: services/gdpr/MTA.LMS.GdprService/MTA.LMS.GdprService.csproj
+    port: 44363
+    healthEndpoint: /health
+
+  - id: certificates
+    name: Certificates Service
+    type: dotnet
+    group: backend
+    projectPath: services/certificates/MTA.LMS.CertificatesService/MTA.LMS.CertificatesService.csproj
+    port: 44328
+    healthEndpoint: /health
+
+  - id: cv-hr
+    name: CV-HR Service
+    type: dotnet
+    group: backend
+    projectPath: services/cv-hr/MTA.LMS.CvHrService/MTA.LMS.CvHrService.csproj
+    port: 44358
+    healthEndpoint: /health
+
+  - id: email
+    name: Email Service
+    type: dotnet
+    group: backend
+    projectPath: services/email/MTA.LMS.EmailService/MTA.LMS.EmailService.csproj
+    port: 44370
+    healthEndpoint: /health
+
+  - id: event-calendar
+    name: Event Calendar Service
+    type: dotnet
+    group: backend
+    projectPath: services/event-calendar/MTA.LMS.EventCalendarService/MTA.LMS.EventCalendarService.csproj
+    port: 44361
+    healthEndpoint: /health
+
+  - id: help-desk
+    name: Help Desk Service
+    type: dotnet
+    group: backend
+    projectPath: services/help-desk/MTA.LMS.HelpDeskService/MTA.LMS.HelpDeskService.csproj
+    port: 44336
+    healthEndpoint: /health
+
+  - id: inventory
+    name: Inventory Service
+    type: dotnet
+    group: backend
+    projectPath: services/inventory/MTA.LMS.InventoryService/MTA.LMS.InventoryService.csproj
+    port: 44378
+    healthEndpoint: /health
+
+  - id: learning-tests
+    name: Learning Tests Service
+    type: dotnet
+    group: backend
+    projectPath: services/learning-tests/MTA.LMS.LearningTestsService/MTA.LMS.LearningTestsService.csproj
+    port: 44386
+    healthEndpoint: /health
+
+  - id: message-board
+    name: Message Board Service
+    type: dotnet
+    group: backend
+    projectPath: services/message-board/MTA.LMS.MessageBoardService/MTA.LMS.MessageBoardService.csproj
+    port: 44317
+    healthEndpoint: /health
+
+  - id: monitoring
+    name: Monitoring Service
+    type: dotnet
+    group: backend
+    projectPath: services/monitoring/MTA.LMS.MonitoringService/MTA.LMS.MonitoringService.csproj
+    port: 44300
+    healthEndpoint: /health
+
+  - id: reporting
+    name: Reporting Service
+    type: dotnet
+    group: backend
+    projectPath: services/reporting/MTA.LMS.ReportingService/MTA.LMS.ReportingService.csproj
+    port: 44310
+    healthEndpoint: /health
+
+  - id: user-activity
+    name: User Activity Service
+    type: dotnet
+    group: backend
+    projectPath: services/user-activity/MTA.LMS.UserActivityService/MTA.LMS.UserActivityService.csproj
+    port: 44322
+    healthEndpoint: /health
+
+  - id: ai-agents
+    name: AI Agents Service
+    type: dotnet
+    group: backend
+    projectPath: services/ai-agents/MTA.LMS.AiAgentsService/MTA.LMS.AiAgentsService.csproj
+    port: 44369
+    healthEndpoint: /health
+
+  # === Frontend Apps ===
+  - id: admin-web
+    name: Admin Web (Vue)
+    type: node
+    group: frontend
+    projectPath: apps/admin/MTA.LMS.Web.Admin
+    command: yarn dev
+    port: 5173
+
+  - id: public-web
+    name: Public Web (Vue)
+    type: node
+    group: frontend
+    projectPath: apps/public/MTA.LMS.Web.Public
+    command: yarn dev
+    port: 5174
+
+profiles:
+  - id: minimal
+    name: Minimal (Auth only)
+    description: Jen autentizace pro testování
+    services:
+      - auth-server
+      - identity
+      - administration
+      - saas
+
+  - id: core
+    name: Core
+    description: Základní služby pro vývoj
+    services:
+      - auth-server
+      - identity
+      - administration
+      - saas
+      - admin-gateway
+      - edubox
+      - file-manager
+      - admin-web
+
+  - id: full-backend
+    name: Full Backend
+    description: Všechny backend služby bez frontendů
+    services:
+      - auth-server
+      - identity
+      - administration
+      - saas
+      - admin-gateway
+      - public-gateway
+      - edubox
+      - file-manager
+      - cms
+      - crm
+      - audit-logging
+      - gdpr
+      - certificates
+      - cv-hr
+      - email
+      - event-calendar
+      - help-desk
+      - inventory
+      - learning-tests
+      - message-board
+      - monitoring
+      - reporting
+      - user-activity
+      - ai-agents
+
+  - id: full
+    name: Full Stack
+    description: Všechno
+    services:
+      - auth-server
+      - identity
+      - administration
+      - saas
+      - admin-gateway
+      - public-gateway
+      - ue-gateway
+      - edubox
+      - file-manager
+      - cms
+      - crm
+      - audit-logging
+      - gdpr
+      - certificates
+      - cv-hr
+      - email
+      - event-calendar
+      - help-desk
+      - inventory
+      - learning-tests
+      - message-board
+      - monitoring
+      - reporting
+      - user-activity
+      - ai-agents
+      - admin-web
+      - public-web

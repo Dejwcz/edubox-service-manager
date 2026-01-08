@@ -1,0 +1,24 @@
+# Binaries
+service-manager
+*.exe
+
+# Go
+/vendor/
+
+# Node/Frontend
+web/node_modules/
+web/dist/
+web/.svelte-kit/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
