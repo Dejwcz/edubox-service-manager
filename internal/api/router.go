@@ -6,6 +6,9 @@ func NewRouter(srv *Server) *chi.Mux {
     r := chi.NewRouter()
 
     r.Get("/api/services", srv.handleGetServices)
+    r.Post("/api/services/{id}/start", srv.handleServiceStart)
+    r.Post("/api/services/{id}/stop", srv.handleServiceStop)
+    r.Post("/api/services/{id}/restart", srv.handleServiceRestart)
     r.Get("/api/infrastructure", srv.handleGetInfrastructure)
 
     r.Get("/api/profiles", srv.handleGetProfiles)

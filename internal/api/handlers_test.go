@@ -6,9 +6,12 @@ import (
     "net/http"
     "net/http/httptest"
     "testing"
+    "time"
 
     dockermgr "edubox-service-manager/internal/docker"
+    "edubox-service-manager/internal/logging"
     "edubox-service-manager/internal/models"
+    "edubox-service-manager/internal/process"
     "github.com/stretchr/testify/require"
 )
 
@@ -120,4 +123,24 @@ func TestGetServices_StatusFields(t *testing.T) {
     first := payload["services"][0]
     require.NotNil(t, first["state"])
     require.NotNil(t, first["health"])
+}
+
+func TestServiceStartStop(t *testing.T) {
+    cfg := &models.Config{
+        Services: []models.Service{{ID: "svc", Command: "sleep 1", WorkingDir: "/tmp"}},
+    }
+    pm := process.NewProcessManager("/tmp", logging.NewRingBuffer(10, time.Minute))
+    srv := NewServer(cfg, nil)
+    srv.AttachProcessManager(pm)
+    router := NewRouter(srv)
+
+    startReq := httptest.NewRequest(http.MethodPost, "/api/services/svc/start", nil)
+    startRes := httptest.NewRecorder()
+    router.ServeHTTP(startRes, startReq)
+    require.Equal(t, http.StatusAccepted, startRes.Code)
+
+    stopReq := httptest.NewRequest(http.MethodPost, "/api/services/svc/stop", nil)
+    stopRes := httptest.NewRecorder()
+    router.ServeHTTP(stopRes, stopReq)
+    require.Equal(t, http.StatusAccepted, stopRes.Code)
 }

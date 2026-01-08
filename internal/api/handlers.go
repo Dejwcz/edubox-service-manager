@@ -19,6 +19,7 @@ type Server struct {
     docker   *dockermgr.Manager
     process  *process.ProcessManager
     health   *health.Checker
+    services map[string]models.Service
 }
 
 func NewServer(cfg *models.Config, docker *dockermgr.Manager) *Server {
@@ -26,11 +27,16 @@ func NewServer(cfg *models.Config, docker *dockermgr.Manager) *Server {
     for _, profile := range cfg.Profiles {
         profiles[profile.ID] = profile
     }
+    services := make(map[string]models.Service)
+    for _, svc := range cfg.Services {
+        services[svc.ID] = svc
+    }
 
     return &Server{
         cfg:      cfg,
         profiles: profiles,
         docker:   docker,
+        services: services,
     }
 }
 
@@ -112,6 +118,67 @@ func (s *Server) handleGetInfrastructure(w http.ResponseWriter, r *http.Request)
         "infrastructure": s.docker.StatusAll(),
     }
     writeJSON(w, http.StatusOK, payload)
+}
+
+func (s *Server) handleServiceStart(w http.ResponseWriter, r *http.Request) {
+    svc, ok := s.services[chi.URLParam(r, "id")]
+    if !ok {
+        writeJSON(w, http.StatusNotFound, map[string]string{"error": "service not found"})
+        return
+    }
+    if s.process == nil {
+        writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "process manager not configured"})
+        return
+    }
+    if err := s.process.Start(svc); err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+        return
+    }
+    w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) handleServiceStop(w http.ResponseWriter, r *http.Request) {
+    id := chi.URLParam(r, "id")
+    if id == "" {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id required"})
+        return
+    }
+    if s.process == nil {
+        writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "process manager not configured"})
+        return
+    }
+    grace := s.cfg.Settings.ShutdownGraceSeconds
+    if grace == 0 {
+        grace = 10
+    }
+    if err := s.process.Stop(id, grace); err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+        return
+    }
+    w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) handleServiceRestart(w http.ResponseWriter, r *http.Request) {
+    id := chi.URLParam(r, "id")
+    svc, ok := s.services[id]
+    if !ok {
+        writeJSON(w, http.StatusNotFound, map[string]string{"error": "service not found"})
+        return
+    }
+    if s.process == nil {
+        writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "process manager not configured"})
+        return
+    }
+    grace := s.cfg.Settings.ShutdownGraceSeconds
+    if grace == 0 {
+        grace = 10
+    }
+    _ = s.process.Stop(id, grace)
+    if err := s.process.Start(svc); err != nil {
+        writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+        return
+    }
+    w.WriteHeader(http.StatusAccepted)
 }
 func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
     var profile models.Profile
