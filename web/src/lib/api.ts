@@ -3,6 +3,10 @@ export type Service = {
   name?: string;
   group?: string;
   port?: number;
+  state?: string;
+  health?: string;
+  pid?: number;
+  uptimeSeconds?: number;
 };
 
 export type Profile = {
@@ -18,6 +22,11 @@ export type InfraStatus = {
   state: string;
 };
 
+export type WsEvent = {
+  type: string;
+  payload: Record<string, any>;
+};
+
 export async function getServices(): Promise<Service[]> {
   const res = await fetch('/api/services');
   if (!res.ok) {
@@ -25,6 +34,27 @@ export async function getServices(): Promise<Service[]> {
   }
   const data = await res.json();
   return data.services ?? [];
+}
+
+export async function startService(id: string): Promise<void> {
+  const res = await fetch(`/api/services/${id}/start`, { method: 'POST' });
+  if (!res.ok) {
+    throw new Error('Failed to start service');
+  }
+}
+
+export async function stopService(id: string): Promise<void> {
+  const res = await fetch(`/api/services/${id}/stop`, { method: 'POST' });
+  if (!res.ok) {
+    throw new Error('Failed to stop service');
+  }
+}
+
+export async function restartService(id: string): Promise<void> {
+  const res = await fetch(`/api/services/${id}/restart`, { method: 'POST' });
+  if (!res.ok) {
+    throw new Error('Failed to restart service');
+  }
 }
 
 export async function getProfiles(): Promise<Profile[]> {
@@ -61,4 +91,18 @@ export async function getInfrastructure(): Promise<InfraStatus[]> {
   }
   const data = await res.json();
   return data.infrastructure ?? [];
+}
+
+export function openSocket(onEvent: (event: WsEvent) => void): WebSocket {
+  const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
+  const socket = new WebSocket(`${protocol}://${location.host}/ws`);
+  socket.addEventListener('message', (event) => {
+    try {
+      const parsed = JSON.parse(event.data);
+      onEvent(parsed);
+    } catch {
+      // ignore
+    }
+  });
+  return socket;
 }
