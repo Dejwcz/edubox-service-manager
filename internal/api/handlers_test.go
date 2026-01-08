@@ -87,3 +87,21 @@ func TestGetInfrastructure(t *testing.T) {
     require.Len(t, payload.Infrastructure, 1)
     require.Equal(t, "rabbitmq", payload.Infrastructure[0].ID)
 }
+
+func TestGetServices_JSONCasing(t *testing.T) {
+    cfg := &models.Config{Services: []models.Service{{ID: "svc", Name: "Svc", Group: "backend", Port: 123}}}
+    srv := NewServer(cfg, nil)
+    router := NewRouter(srv)
+
+    req := httptest.NewRequest(http.MethodGet, "/api/services", nil)
+    res := httptest.NewRecorder()
+    router.ServeHTTP(res, req)
+
+    var payload map[string][]map[string]interface{}
+    require.NoError(t, json.NewDecoder(res.Body).Decode(&payload))
+    first := payload["services"][0]
+    require.NotNil(t, first["id"])
+    require.NotNil(t, first["name"])
+    require.NotNil(t, first["group"])
+    require.NotNil(t, first["port"])
+}
