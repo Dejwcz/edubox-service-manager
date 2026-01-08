@@ -37,6 +37,8 @@ type ProcessManager struct {
     processes map[string]*ManagedProcess
     basePath  string
     logs      *logging.RingBuffer
+    restarts  map[string]int
+    manual    map[string]bool
 }
 
 func NewProcessManager(basePath string, logs *logging.RingBuffer) *ProcessManager {
@@ -44,6 +46,8 @@ func NewProcessManager(basePath string, logs *logging.RingBuffer) *ProcessManage
         processes: make(map[string]*ManagedProcess),
         basePath:  basePath,
         logs:      logs,
+        restarts:  make(map[string]int),
+        manual:    make(map[string]bool),
     }
 }
 
@@ -53,6 +57,7 @@ func (pm *ProcessManager) Start(service models.Service) error {
         pm.mu.Unlock()
         return errors.New("service already running")
     }
+    delete(pm.manual, service.ID)
     pm.mu.Unlock()
 
     cmd, err := pm.buildCommand(service)
@@ -90,12 +95,26 @@ func (pm *ProcessManager) Start(service models.Service) error {
 
     go func() {
         _ = cmd.Wait()
+        shouldRestart := false
         pm.mu.Lock()
         if existing, ok := pm.processes[service.ID]; ok && existing.Cmd == cmd {
             existing.State = StateStopped
             delete(pm.processes, service.ID)
+            if service.AutoRestart && !pm.manual[service.ID] {
+                pm.restarts[service.ID]++
+                shouldRestart = true
+            }
         }
         pm.mu.Unlock()
+
+        if shouldRestart {
+            time.Sleep(200 * time.Millisecond)
+            _ = pm.Start(service)
+        } else {
+            pm.mu.Lock()
+            delete(pm.manual, service.ID)
+            pm.mu.Unlock()
+        }
     }()
 
     return nil
@@ -104,6 +123,7 @@ func (pm *ProcessManager) Start(service models.Service) error {
 func (pm *ProcessManager) Stop(id string, graceSeconds int) error {
     pm.mu.Lock()
     mp, ok := pm.processes[id]
+    pm.manual[id] = true
     pm.mu.Unlock()
 
     if !ok || mp.Cmd == nil || mp.Cmd.Process == nil {
@@ -130,9 +150,16 @@ func (pm *ProcessManager) Stop(id string, graceSeconds int) error {
 
     pm.mu.Lock()
     delete(pm.processes, id)
+    delete(pm.manual, id)
     pm.mu.Unlock()
 
     return nil
+}
+
+func (pm *ProcessManager) RestartCount(id string) int {
+    pm.mu.Lock()
+    defer pm.mu.Unlock()
+    return pm.restarts[id]
 }
 
 func (pm *ProcessManager) StopAll(graceSeconds int) error {
