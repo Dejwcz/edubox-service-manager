@@ -1,0 +1,18 @@
+settings:
+  basePath: /home/dejw/repos/edubox/MTA.LMS
+  apiPort: 5088
+  uiDevPort: 5188
+  healthCheckInterval: 5000
+  healthCheckTimeout: 2000
+  logBufferSize: 1000
+  logTtlSeconds: 3600
+  shutdownGraceSeconds: 10
+
+services:
+  - id: auth-server
+    name: Auth Server
+    type: dotnet
+    group: auth
+    projectPath: apps/auth-server/MTA.LMS.AuthServer/MTA.LMS.AuthServer.csproj
+    port: 44353
+    healthEndpoint: /health
