@@ -5,6 +5,7 @@ import (
     "net/http"
     "sync"
 
+    dockermgr "edubox-service-manager/internal/docker"
     "edubox-service-manager/internal/models"
     "github.com/go-chi/chi/v5"
 )
@@ -13,9 +14,10 @@ type Server struct {
     mu       sync.Mutex
     cfg      *models.Config
     profiles map[string]models.Profile
+    docker   *dockermgr.Manager
 }
 
-func NewServer(cfg *models.Config) *Server {
+func NewServer(cfg *models.Config, docker *dockermgr.Manager) *Server {
     profiles := make(map[string]models.Profile)
     for _, profile := range cfg.Profiles {
         profiles[profile.ID] = profile
@@ -24,6 +26,7 @@ func NewServer(cfg *models.Config) *Server {
     return &Server{
         cfg:      cfg,
         profiles: profiles,
+        docker:   docker,
     }
 }
 
@@ -48,6 +51,16 @@ func (s *Server) handleGetProfiles(w http.ResponseWriter, r *http.Request) {
     writeJSON(w, http.StatusOK, payload)
 }
 
+func (s *Server) handleGetInfrastructure(w http.ResponseWriter, r *http.Request) {
+    if s.docker == nil {
+        writeJSON(w, http.StatusOK, map[string][]dockermgr.ServiceStatus{"infrastructure": {}})
+        return
+    }
+    payload := map[string][]dockermgr.ServiceStatus{
+        "infrastructure": s.docker.StatusAll(),
+    }
+    writeJSON(w, http.StatusOK, payload)
+}
 func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
     var profile models.Profile
     if err := json.NewDecoder(r.Body).Decode(&profile); err != nil {
