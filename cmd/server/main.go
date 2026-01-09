@@ -34,7 +34,7 @@ func main() {
         log.Fatalf("invalid config: %v", err)
     }
 
-    dm := dockermgr.NewDockerManager(cfg.Infrastructure.Services)
+    dm := dockermgr.NewDockerManager(cfg.Infrastructure.Services, cfg.Settings.BasePath, cfg.Infrastructure.ComposePath)
     logBuffer := logging.NewRingBuffer(cfg.Settings.LogBufferSize, time.Duration(cfg.Settings.LogTtlSeconds)*time.Second)
     pm := process.NewProcessManager(cfg.Settings.BasePath, logBuffer)
     hc := health.NewHealthChecker(time.Duration(cfg.Settings.HealthCheckTimeout) * time.Millisecond)

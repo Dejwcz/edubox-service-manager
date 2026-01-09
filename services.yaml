@@ -12,59 +12,59 @@ infrastructure:
   services:
     - id: elasticsearch
       name: Elasticsearch
-      containerName: lms-elasticsearch
+      containerName: elasticsearch
       port: 9200
       healthEndpoint: /_cluster/health
 
     - id: rabbitmq
       name: RabbitMQ
-      containerName: lms-rabbitmq
+      containerName: rabbitmq
       port: 15672
       healthEndpoint: /api/health/checks/alarms
 
     - id: dragonfly
       name: Dragonfly (Redis)
-      containerName: lms-dragonfly
+      containerName: docker-dragonfly-1
       port: 6379
 
     - id: minio-files
       name: MinIO Files
-      containerName: lms-minio-files
+      containerName: minio-files
       port: 9001
       healthEndpoint: /minio/health/live
 
     - id: minio-versions
       name: MinIO Versions
-      containerName: lms-minio-versions
+      containerName: minio-versions
       port: 9003
       healthEndpoint: /minio/health/live
 
     - id: kibana
       name: Kibana
-      containerName: lms-kibana
+      containerName: kibana
       port: 5601
       healthEndpoint: /api/status
 
     - id: grafana
       name: Grafana
-      containerName: lms-grafana
+      containerName: grafana
       port: 3001
       healthEndpoint: /api/health
 
     - id: prometheus
       name: Prometheus
-      containerName: lms-prometheus
+      containerName: prometheus
       port: 9090
       healthEndpoint: /-/healthy
 
     - id: mailhog
       name: MailHog
-      containerName: lms-mailhog
+      containerName: mailhog
       port: 8025
 
     - id: imgproxy
       name: ImgProxy
-      containerName: lms-imgproxy
+      containerName: imgproxy
       port: 9088
       healthEndpoint: /health
 

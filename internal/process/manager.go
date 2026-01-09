@@ -3,6 +3,7 @@ package process
 import (
     "bufio"
     "errors"
+    "os"
     "os/exec"
     "path/filepath"
     "strings"
@@ -226,6 +227,17 @@ func (pm *ProcessManager) StopAll(graceSeconds int) error {
 
 func (pm *ProcessManager) buildCommand(service models.Service) (*exec.Cmd, error) {
     command := strings.TrimSpace(service.Command)
+
+    // Resolve dotnet path
+    home := os.Getenv("HOME")
+    dotnetPath := "dotnet"
+    if home != "" {
+        dotnetRoot := filepath.Join(home, ".dotnet")
+        if _, err := os.Stat(filepath.Join(dotnetRoot, "dotnet")); err == nil {
+            dotnetPath = filepath.Join(dotnetRoot, "dotnet")
+        }
+    }
+
     if command == "" {
         switch service.Type {
         case "dotnet":
@@ -235,11 +247,14 @@ func (pm *ProcessManager) buildCommand(service models.Service) (*exec.Cmd, error
                 if !filepath.IsAbs(projectPath) {
                     projectPath = filepath.Join(pm.basePath, projectPath)
                 }
-                command = "dotnet run --project " + projectPath
+                command = dotnetPath + " run --project " + projectPath
             }
         case "node":
             command = "yarn dev"
         }
+    } else if service.Type == "dotnet" && strings.HasPrefix(command, "dotnet ") {
+        // Replace "dotnet" with absolute path in custom commands
+        command = dotnetPath + command[6:]
     }
 
     if command == "" {
@@ -252,6 +267,20 @@ func (pm *ProcessManager) buildCommand(service models.Service) (*exec.Cmd, error
     workingDir := pm.resolveWorkingDir(service)
     if workingDir != "" {
         cmd.Dir = workingDir
+    }
+
+    // Set up environment with dotnet in PATH
+    cmd.Env = os.Environ()
+    if home != "" {
+        dotnetRoot := filepath.Join(home, ".dotnet")
+        cmd.Env = append(cmd.Env, "DOTNET_ROOT="+dotnetRoot)
+        // Prepend dotnet to PATH
+        for i, e := range cmd.Env {
+            if strings.HasPrefix(e, "PATH=") {
+                cmd.Env[i] = "PATH=" + dotnetRoot + ":" + e[5:]
+                break
+            }
+        }
     }
 
     return cmd, nil
