@@ -1,10 +1,12 @@
 export type Service = {
   id: string;
   name?: string;
+  type?: string;
   group?: string;
   port?: number;
   state?: string;
   health?: string;
+  healthEndpoint?: string;
   pid?: number;
   uptimeSeconds?: number;
 };

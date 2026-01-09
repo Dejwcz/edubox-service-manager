@@ -1,177 +1,81 @@
-<script>
-  import { onMount } from 'svelte';
-  import {
-    getInfrastructure,
-    startInfrastructure,
-    startInfrastructureService,
-    stopInfrastructure,
-    stopInfrastructureService
-  } from '$lib/api';
+<script lang="ts">
+  import { infrastructure } from '$lib/stores';
+  import { startInfrastructure, stopInfrastructure, startInfrastructureService, stopInfrastructureService } from '$lib/api';
 
-  let items = [];
-  let error = '';
-
-  const load = async () => {
-    try {
-      items = await getInfrastructure();
-    } catch (err) {
-      error = err?.message ?? 'Failed to load infrastructure';
-    }
-  };
-
-  onMount(load);
-
-  const startAll = async () => {
-    error = '';
+  async function handleStartAll() {
     try {
       await startInfrastructure();
-      await load();
     } catch (err) {
-      error = err?.message ?? 'Failed to start infrastructure';
+      console.error('Failed to start all:', err);
     }
-  };
+  }
 
-  const stopAll = async () => {
-    error = '';
+  async function handleStopAll() {
     try {
       await stopInfrastructure();
-      await load();
     } catch (err) {
-      error = err?.message ?? 'Failed to stop infrastructure';
+      console.error('Failed to stop all:', err);
     }
-  };
+  }
 
-  const startOne = async (id) => {
-    error = '';
+  async function toggleService(id: string, isRunning: boolean) {
     try {
-      await startInfrastructureService(id);
-      await load();
+      if (isRunning) {
+        await stopInfrastructureService(id);
+      } else {
+        await startInfrastructureService(id);
+      }
     } catch (err) {
-      error = err?.message ?? 'Failed to start service';
+      console.error('Failed to toggle service:', err);
     }
-  };
-
-  const stopOne = async (id) => {
-    error = '';
-    try {
-      await stopInfrastructureService(id);
-      await load();
-    } catch (err) {
-      error = err?.message ?? 'Failed to stop service';
-    }
-  };
+  }
 </script>
 
 <svelte:head>
-  <title>Infrastructure</title>
+  <title>Infrastructure - Service Manager</title>
 </svelte:head>
 
-<main>
-  <nav class="tabs">
-    <a href="/">Dashboard</a>
-    <a href="/profiles">Profiles</a>
-    <a class="active" href="/infrastructure">Infrastructure</a>
-  </nav>
-
-  <header>
-    <h1>Infrastructure</h1>
-    <p>Docker-based dependencies (future ready).</p>
-    <div class="bulk-actions">
-      <button on:click={startAll}>Start All</button>
-      <button on:click={stopAll}>Stop All</button>
+<div class="max-w-4xl mx-auto">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <h1 class="text-2xl font-bold">Infrastructure</h1>
+      <p class="text-base-content/60">Docker containers for local development</p>
     </div>
-  </header>
 
-  {#if error}
-    <p class="error">{error}</p>
-  {:else if items.length === 0}
-    <p>No infrastructure services configured.</p>
-  {:else}
-    <section class="grid">
-      {#each items as item}
-        <article class="card">
-          <div class="card-title">{item.id}</div>
-          <div class="card-meta">Status: {item.state}</div>
-          <div class="card-actions">
-            <button on:click={() => startOne(item.id)}>Start</button>
-            <button on:click={() => stopOne(item.id)}>Stop</button>
+    <div class="flex gap-2">
+      <button class="btn btn-success btn-sm" on:click={handleStartAll}>
+        ▶ Start All
+      </button>
+      <button class="btn btn-error btn-sm" on:click={handleStopAll}>
+        ■ Stop All
+      </button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    {#each $infrastructure as item}
+      {@const isRunning = item.state === 'running'}
+      <div class="card bg-base-200">
+        <div class="card-body py-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full" class:bg-success={isRunning} class:bg-error={!isRunning}></span>
+              <div>
+                <h3 class="font-semibold">{item.id}</h3>
+                <p class="text-xs text-base-content/60">{isRunning ? 'Running' : 'Stopped'}</p>
+              </div>
+            </div>
+            <button
+              class="btn btn-sm"
+              class:btn-error={isRunning}
+              class:btn-success={!isRunning}
+              on:click={() => toggleService(item.id, isRunning)}
+            >
+              {isRunning ? '■' : '▶'}
+            </button>
           </div>
-        </article>
-      {/each}
-    </section>
-  {/if}
-</main>
-
-<style>
-  main {
-    padding: 2rem;
-    font-family: "IBM Plex Sans", system-ui, sans-serif;
-  }
-
-  nav.tabs {
-    display: flex;
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-  }
-
-  nav.tabs a {
-    text-decoration: none;
-    color: #333;
-    padding-bottom: 0.25rem;
-  }
-
-  nav.tabs a.active {
-    border-bottom: 2px solid #222;
-  }
-
-  header {
-    margin-bottom: 1.5rem;
-  }
-
-  .bulk-actions {
-    display: flex;
-    gap: 0.75rem;
-    margin-top: 0.5rem;
-  }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 1rem;
-  }
-
-  .card {
-    border: 1px solid #ddd;
-    padding: 1rem;
-    border-radius: 12px;
-    background: #f3f6fb;
-  }
-
-  .card-title {
-    font-weight: 600;
-    margin-bottom: 0.25rem;
-  }
-
-  .card-meta {
-    font-size: 0.85rem;
-    color: #555;
-    margin-bottom: 0.75rem;
-  }
-
-  .card-actions {
-    display: flex;
-    gap: 0.5rem;
-  }
-
-  button {
-    border: 1px solid #222;
-    background: #fff;
-    padding: 0.35rem 0.75rem;
-    border-radius: 999px;
-    cursor: pointer;
-  }
-
-  .error {
-    color: #b00020;
-  }
-</style>
+        </div>
+      </div>
+    {/each}
+  </div>
+</div>

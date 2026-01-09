@@ -1,250 +1,229 @@
-<script>
+<script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { page } from '$app/stores';
-  import { getServices, openSocket, restartService, startService, stopService } from '$lib/api';
+  import { services, logs, subscribeToLogs, unsubscribeFromLogs, selectedServiceId } from '$lib/stores';
+  import { startService, stopService, restartService } from '$lib/api';
 
   const serviceId = $page.params.id;
-  let service = null;
-  let error = '';
-  let logs = [];
-  let levelFilter = 'all';
+
+  // Set selected service in store
+  $: selectedServiceId.set(serviceId);
+
+  // Get service from store
+  $: service = $services.find(s => s.id === serviceId);
+
   let paused = false;
-  let socket;
-  let logContainer;
+  let logContainer: HTMLDivElement;
+  let activeTab = 'logs';
 
-  const load = async () => {
-    try {
-      const all = await getServices();
-      service = all.find((svc) => svc.id === serviceId) ?? null;
-    } catch (err) {
-      error = err?.message ?? 'Failed to load service';
-    }
-  };
-
-  const addLog = (entry) => {
-    if (paused) return;
-    logs = [...logs, entry];
-    if (logContainer) {
-      requestAnimationFrame(() => {
-        logContainer.scrollTop = logContainer.scrollHeight;
-      });
-    }
-  };
-
-  onMount(async () => {
-    await load();
-    socket = openSocket((event) => {
-      if (event.type === 'service:status' && event.payload.id === serviceId) {
-        service = { ...service, ...event.payload };
-      }
-      if (event.type === 'service:log' && event.payload.serviceId === serviceId) {
-        addLog(event.payload);
-      }
+  // Auto-scroll logs
+  $: if (logContainer && !paused && $logs.length > 0) {
+    requestAnimationFrame(() => {
+      logContainer.scrollTop = logContainer.scrollHeight;
     });
-    socket.addEventListener('open', () => {
-      socket.send(JSON.stringify({ type: 'subscribe:logs', payload: { serviceId } }));
-    });
+  }
+
+  onMount(() => {
+    subscribeToLogs(serviceId);
   });
 
   onDestroy(() => {
-    if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: 'unsubscribe:logs', payload: { serviceId } }));
-    }
-    socket?.close();
+    unsubscribeFromLogs(serviceId);
   });
 
-  const start = async () => {
-    error = '';
+  async function handleStart() {
     try {
       await startService(serviceId);
     } catch (err) {
-      error = err?.message ?? 'Failed to start';
+      console.error('Failed to start:', err);
     }
-  };
+  }
 
-  const stop = async () => {
-    error = '';
+  async function handleStop() {
     try {
       await stopService(serviceId);
     } catch (err) {
-      error = err?.message ?? 'Failed to stop';
+      console.error('Failed to stop:', err);
     }
-  };
+  }
 
-  const restart = async () => {
-    error = '';
+  async function handleRestart() {
     try {
       await restartService(serviceId);
     } catch (err) {
-      error = err?.message ?? 'Failed to restart';
+      console.error('Failed to restart:', err);
     }
-  };
+  }
 
-  const visibleLogs = () =>
-    levelFilter === 'all'
-      ? logs
-      : logs.filter((entry) => entry.level === levelFilter);
+  function clearLogs() {
+    logs.set([]);
+  }
+
+  function formatUptime(seconds: number): string {
+    if (!seconds) return '0s';
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    if (h > 0) return `${h}h ${m}m`;
+    if (m > 0) return `${m}m ${s}s`;
+    return `${s}s`;
+  }
 </script>
 
 <svelte:head>
-  <title>Service Detail</title>
+  <title>{service?.name || serviceId} - Service Manager</title>
 </svelte:head>
 
-<main>
-  <header>
-    <a href="/">Back</a>
-    <h1>Service: {serviceId}</h1>
-  </header>
-
-  {#if error}
-    <p class="error">{error}</p>
-  {/if}
-
-  <section class="status">
-    <span class={`badge ${service?.state ?? 'stopped'}`}>{service?.state ?? 'stopped'}</span>
-    <span class={`badge ${service?.health ?? 'unknown'}`}>{service?.health ?? 'unknown'}</span>
-    <span>PID: {service?.pid ?? '-'}</span>
-    <span>Uptime: {service?.uptimeSeconds ?? 0}s</span>
-    <span>Port: {service?.port ?? '-'}</span>
-  </section>
-
-  <section class="actions">
-    <button on:click={start}>Start</button>
-    <button on:click={stop}>Stop</button>
-    <button on:click={restart}>Restart</button>
-  </section>
-
-  <section class="log-controls">
-    <button on:click={() => (paused = !paused)}>{paused ? 'Resume' : 'Pause'}</button>
-    <button on:click={() => (logs = [])}>Clear</button>
-    <select bind:value={levelFilter}>
-      <option value="all">All</option>
-      <option value="stdout">Stdout</option>
-      <option value="stderr">Stderr</option>
-      <option value="system">System</option>
-    </select>
-  </section>
-
-  <section class="logs">
-    <h2>Logs</h2>
-    <div class="log-container" bind:this={logContainer}>
-      {#each visibleLogs() as entry}
-        <div class="log-line">
-          <span class="log-time">{new Date(entry.timestamp).toLocaleTimeString()}</span>
-          <span class="log-level">{entry.level}</span>
-          <span class="log-message">{entry.message}</span>
-        </div>
-      {/each}
+<div class="h-full flex flex-col">
+  <!-- Header -->
+  <div class="flex items-start justify-between mb-6">
+    <div>
+      <h1 class="text-2xl font-bold">{service?.name || serviceId}</h1>
+      <p class="text-base-content/60">Port: {service?.port || '-'} • Group: {service?.group || 'unknown'}</p>
     </div>
-  </section>
-</main>
 
-<style>
-  main {
-    padding: 2rem;
-    font-family: "IBM Plex Sans", system-ui, sans-serif;
-  }
+    <div class="flex gap-2">
+      <button class="btn btn-success btn-sm" on:click={handleStart}>
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5v14l11-7z"/>
+        </svg>
+        Start
+      </button>
+      <button class="btn btn-error btn-sm" on:click={handleStop}>
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="6" y="6" width="12" height="12"/>
+        </svg>
+        Stop
+      </button>
+      <button class="btn btn-warning btn-sm" on:click={handleRestart}>
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 2v6h-6M3 12a9 9 0 0115-6.7L21 8M3 22v-6h6M21 12a9 9 0 01-15 6.7L3 16"/>
+        </svg>
+        Restart
+      </button>
+    </div>
+  </div>
 
-  header {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-  }
+  <!-- Status cards -->
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+    <div class="stat bg-base-200 rounded-box py-3">
+      <div class="stat-title text-xs">Status</div>
+      <div class="stat-value text-lg">
+        {#if service?.state === 'running'}
+          <span class="text-success">Running</span>
+        {:else if service?.state === 'starting'}
+          <span class="text-warning">Starting</span>
+        {:else if service?.state === 'stopping'}
+          <span class="text-warning">Stopping</span>
+        {:else}
+          <span class="text-error">Stopped</span>
+        {/if}
+      </div>
+    </div>
 
-  .status {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    align-items: center;
-    margin-bottom: 1.5rem;
-  }
+    <div class="stat bg-base-200 rounded-box py-3">
+      <div class="stat-title text-xs">Health</div>
+      <div class="stat-value text-lg">
+        {#if service?.health === 'healthy'}
+          <span class="text-success">Healthy</span>
+        {:else if service?.health === 'unhealthy'}
+          <span class="text-error">Unhealthy</span>
+        {:else}
+          <span class="text-base-content/50">Unknown</span>
+        {/if}
+      </div>
+    </div>
 
-  .actions {
-    display: flex;
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-  }
+    <div class="stat bg-base-200 rounded-box py-3">
+      <div class="stat-title text-xs">PID</div>
+      <div class="stat-value text-lg">{service?.pid || '-'}</div>
+    </div>
 
-  .log-controls {
-    display: flex;
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-  }
+    <div class="stat bg-base-200 rounded-box py-3">
+      <div class="stat-title text-xs">Uptime</div>
+      <div class="stat-value text-lg">{formatUptime(service?.uptimeSeconds || 0)}</div>
+    </div>
+  </div>
 
-  button {
-    border: 1px solid #222;
-    background: #fff;
-    padding: 0.35rem 0.75rem;
-    border-radius: 999px;
-    cursor: pointer;
-  }
+  <!-- Tabs -->
+  <div role="tablist" class="tabs tabs-bordered mb-4">
+    <button
+      role="tab"
+      class="tab"
+      class:tab-active={activeTab === 'logs'}
+      on:click={() => activeTab = 'logs'}
+    >
+      Logs
+    </button>
+    <button
+      role="tab"
+      class="tab"
+      class:tab-active={activeTab === 'config'}
+      on:click={() => activeTab = 'config'}
+    >
+      Config
+    </button>
+  </div>
 
-  .badge {
-    font-size: 0.75rem;
-    padding: 0.2rem 0.5rem;
-    border-radius: 999px;
-    background: #e0e0e0;
-    text-transform: capitalize;
-  }
+  <!-- Tab content -->
+  {#if activeTab === 'logs'}
+    <!-- Log controls -->
+    <div class="flex gap-2 mb-3">
+      <button class="btn btn-sm btn-ghost" on:click={() => paused = !paused}>
+        {paused ? '▶ Resume' : '⏸ Pause'}
+      </button>
+      <button class="btn btn-sm btn-ghost" on:click={clearLogs}>
+        🗑 Clear
+      </button>
+      <span class="text-sm text-base-content/50 ml-auto self-center">
+        {$logs.length} lines
+      </span>
+    </div>
 
-  .badge.running {
-    background: #d8f3dc;
-    color: #1b4332;
-  }
-
-  .badge.stopped {
-    background: #ffe5e5;
-    color: #8b0000;
-  }
-
-  .badge.starting {
-    background: #fff3bf;
-    color: #7a5c00;
-  }
-
-  .badge.healthy {
-    background: #e9f5ff;
-    color: #114b8a;
-  }
-
-  .badge.unhealthy {
-    background: #ffd6a5;
-    color: #8a3d00;
-  }
-
-  .logs {
-    margin-top: 1rem;
-  }
-
-  .log-container {
-    background: #101010;
-    color: #f5f5f5;
-    padding: 1rem;
-    border-radius: 8px;
-    height: 320px;
-    overflow-y: auto;
-    font-family: "IBM Plex Mono", ui-monospace, monospace;
-    font-size: 0.85rem;
-  }
-
-  .log-line {
-    display: grid;
-    grid-template-columns: 90px 70px 1fr;
-    gap: 0.75rem;
-    padding: 0.15rem 0;
-  }
-
-  .log-time {
-    color: #9ca3af;
-  }
-
-  .log-level {
-    text-transform: uppercase;
-    color: #a5b4fc;
-  }
-
-  .error {
-    color: #b00020;
-  }
-</style>
+    <!-- Log viewer -->
+    <div
+      bind:this={logContainer}
+      class="flex-1 bg-neutral text-neutral-content rounded-box p-4 font-mono text-sm overflow-y-auto min-h-[300px]"
+    >
+      {#if $logs.length === 0}
+        <div class="text-neutral-content/50 text-center py-8">
+          No logs yet. Start the service to see output.
+        </div>
+      {:else}
+        {#each $logs as entry}
+          <div class="flex gap-3 py-0.5 hover:bg-white/5">
+            <span class="text-neutral-content/50 flex-shrink-0">
+              {new Date(entry.timestamp).toLocaleTimeString()}
+            </span>
+            <span class="whitespace-pre-wrap break-all">{entry.message}</span>
+          </div>
+        {/each}
+      {/if}
+    </div>
+  {:else if activeTab === 'config'}
+    <div class="bg-base-200 rounded-box p-4">
+      <dl class="grid grid-cols-2 gap-4">
+        <div>
+          <dt class="text-sm text-base-content/60">Service ID</dt>
+          <dd class="font-mono">{serviceId}</dd>
+        </div>
+        <div>
+          <dt class="text-sm text-base-content/60">Type</dt>
+          <dd class="font-mono">{service?.type || '-'}</dd>
+        </div>
+        <div>
+          <dt class="text-sm text-base-content/60">Port</dt>
+          <dd class="font-mono">{service?.port || '-'}</dd>
+        </div>
+        <div>
+          <dt class="text-sm text-base-content/60">Group</dt>
+          <dd class="font-mono">{service?.group || '-'}</dd>
+        </div>
+        <div class="col-span-2">
+          <dt class="text-sm text-base-content/60">Health Endpoint</dt>
+          <dd class="font-mono">{service?.healthEndpoint || '-'}</dd>
+        </div>
+      </dl>
+    </div>
+  {/if}
+</div>

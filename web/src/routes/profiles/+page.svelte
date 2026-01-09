@@ -1,214 +1,146 @@
-<script>
-  import { onMount } from 'svelte';
-  import { createProfile, deleteProfile, getProfiles, startProfile, stopProfile } from '$lib/api';
+<script lang="ts">
+  import { profiles } from '$lib/stores';
+  import { startProfile, stopProfile, createProfile, deleteProfile } from '$lib/api';
 
-  let profiles = [];
-  let error = '';
+  let loadingProfile = '';
+  let showForm = false;
   let formId = '';
   let formName = '';
   let formServices = '';
 
-  const load = async () => {
+  async function handleStart(id: string) {
+    loadingProfile = id;
     try {
-      profiles = await getProfiles();
+      await startProfile(id);
     } catch (err) {
-      error = err?.message ?? 'Failed to load profiles';
+      console.error('Failed to start profile:', err);
     }
-  };
+    loadingProfile = '';
+  }
 
-  onMount(load);
+  async function handleStop(id: string) {
+    loadingProfile = id;
+    try {
+      await stopProfile(id);
+    } catch (err) {
+      console.error('Failed to stop profile:', err);
+    }
+    loadingProfile = '';
+  }
 
-  const submit = async () => {
-    error = '';
+  async function handleCreate() {
     try {
       await createProfile({
         id: formId,
         name: formName,
-        services: formServices.split(',').map((item) => item.trim()).filter(Boolean)
+        services: formServices.split(',').map(s => s.trim()).filter(Boolean)
       });
       formId = '';
       formName = '';
       formServices = '';
-      await load();
+      showForm = false;
+      // Reload would happen via API refetch
     } catch (err) {
-      error = err?.message ?? 'Failed to create profile';
+      console.error('Failed to create profile:', err);
     }
-  };
+  }
 
-  const remove = async (id) => {
-    error = '';
+  async function handleDelete(id: string) {
+    if (!confirm(`Delete profile "${id}"?`)) return;
     try {
       await deleteProfile(id);
-      await load();
     } catch (err) {
-      error = err?.message ?? 'Failed to delete profile';
+      console.error('Failed to delete profile:', err);
     }
-  };
-
-  const start = async (id) => {
-    error = '';
-    try {
-      await startProfile(id);
-    } catch (err) {
-      error = err?.message ?? 'Failed to start profile';
-    }
-  };
-
-  const stop = async (id) => {
-    error = '';
-    try {
-      await stopProfile(id);
-    } catch (err) {
-      error = err?.message ?? 'Failed to stop profile';
-    }
-  };
+  }
 </script>
 
 <svelte:head>
-  <title>Profiles</title>
+  <title>Profiles - Service Manager</title>
 </svelte:head>
 
-<main>
-  <nav class="tabs">
-    <a href="/">Dashboard</a>
-    <a class="active" href="/profiles">Profiles</a>
-    <a href="/infrastructure">Infrastructure</a>
-  </nav>
+<div class="max-w-4xl mx-auto">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <h1 class="text-2xl font-bold">Profiles</h1>
+      <p class="text-base-content/60">Predefined service configurations for different use cases</p>
+    </div>
+    <button class="btn btn-primary btn-sm" on:click={() => showForm = !showForm}>
+      {showForm ? 'Cancel' : '+ New Profile'}
+    </button>
+  </div>
 
-  <header>
-    <h1>Profiles</h1>
-    <p>Manage service presets.</p>
-  </header>
-
-  {#if error}
-    <p class="error">{error}</p>
+  {#if showForm}
+    <div class="card bg-base-200 mb-6">
+      <div class="card-body">
+        <h2 class="card-title text-lg">Create New Profile</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <label class="form-control">
+            <div class="label"><span class="label-text">ID</span></div>
+            <input type="text" class="input input-bordered" bind:value={formId} placeholder="my-profile" />
+          </label>
+          <label class="form-control">
+            <div class="label"><span class="label-text">Name</span></div>
+            <input type="text" class="input input-bordered" bind:value={formName} placeholder="My Profile" />
+          </label>
+          <label class="form-control md:col-span-2">
+            <div class="label"><span class="label-text">Services (comma-separated)</span></div>
+            <input type="text" class="input input-bordered" bind:value={formServices} placeholder="auth-server, identity, administration" />
+          </label>
+        </div>
+        <div class="card-actions justify-end mt-4">
+          <button class="btn btn-primary" on:click={handleCreate}>Create Profile</button>
+        </div>
+      </div>
+    </div>
   {/if}
 
-  <section class="form">
-    <h2>New Profile</h2>
-    <label>
-      ID
-      <input bind:value={formId} placeholder="core" />
-    </label>
-    <label>
-      Name
-      <input bind:value={formName} placeholder="Core" />
-    </label>
-    <label>
-      Services (comma-separated)
-      <input bind:value={formServices} placeholder="auth-server, identity" />
-    </label>
-    <button on:click={submit}>Create</button>
-  </section>
-
-  <section class="list">
-    <h2>Existing Profiles</h2>
-    {#if profiles.length === 0}
-      <p>No profiles yet.</p>
-    {:else}
-      <ul>
-        {#each profiles as profile}
-          <li>
+  <div class="space-y-4">
+    {#each $profiles as profile}
+      <div class="card bg-base-200">
+        <div class="card-body">
+          <div class="flex items-start justify-between">
             <div>
-              <strong>{profile.name}</strong> ({profile.id})
-              <div class="meta">{profile.services.join(', ')}</div>
+              <h2 class="card-title">{profile.name}</h2>
+              <p class="text-base-content/60">{profile.description || 'No description'}</p>
             </div>
-            <div class="actions">
-              <button on:click={() => start(profile.id)}>Start</button>
-              <button on:click={() => stop(profile.id)}>Stop</button>
-              <button on:click={() => remove(profile.id)}>Delete</button>
+            <div class="flex gap-2">
+              <button
+                class="btn btn-success btn-sm"
+                disabled={loadingProfile === profile.id}
+                on:click={() => handleStart(profile.id)}
+              >
+                {#if loadingProfile === profile.id}
+                  <span class="loading loading-spinner loading-xs"></span>
+                {/if}
+                Start
+              </button>
+              <button
+                class="btn btn-error btn-sm"
+                disabled={loadingProfile === profile.id}
+                on:click={() => handleStop(profile.id)}
+              >
+                Stop
+              </button>
+              <button
+                class="btn btn-ghost btn-sm"
+                on:click={() => handleDelete(profile.id)}
+              >
+                🗑
+              </button>
             </div>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </section>
-</main>
+          </div>
 
-<style>
-  main {
-    padding: 2rem;
-    font-family: "IBM Plex Sans", system-ui, sans-serif;
-  }
-
-  nav.tabs {
-    display: flex;
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-  }
-
-  nav.tabs a {
-    text-decoration: none;
-    color: #333;
-    padding-bottom: 0.25rem;
-  }
-
-  nav.tabs a.active {
-    border-bottom: 2px solid #222;
-  }
-
-  header {
-    margin-bottom: 1.5rem;
-  }
-
-  .form {
-    display: grid;
-    gap: 0.75rem;
-    padding: 1rem;
-    border: 1px solid #ddd;
-    border-radius: 12px;
-    margin-bottom: 2rem;
-  }
-
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    font-size: 0.9rem;
-  }
-
-  input {
-    padding: 0.5rem 0.75rem;
-    border-radius: 8px;
-    border: 1px solid #ccc;
-  }
-
-  button {
-    border: 1px solid #222;
-    background: #fff;
-    padding: 0.35rem 0.75rem;
-    border-radius: 999px;
-    cursor: pointer;
-  }
-
-  ul {
-    list-style: none;
-    padding: 0;
-    display: grid;
-    gap: 0.75rem;
-  }
-
-  li {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border: 1px solid #eee;
-    border-radius: 10px;
-    padding: 0.75rem 1rem;
-    background: #fff;
-  }
-
-  .actions {
-    display: flex;
-    gap: 0.5rem;
-  }
-
-  .meta {
-    color: #666;
-    font-size: 0.85rem;
-  }
-
-  .error {
-    color: #b00020;
-  }
-</style>
+          <div class="mt-4">
+            <h3 class="text-sm font-medium mb-2">Services ({profile.services.length})</h3>
+            <div class="flex flex-wrap gap-1">
+              {#each profile.services as svc}
+                <span class="badge badge-sm">{svc}</span>
+              {/each}
+            </div>
+          </div>
+        </div>
+      </div>
+    {/each}
+  </div>
+</div>
